@@ -1,0 +1,29 @@
+/* Bear Red Graphite Dark: Bear 2.10's Dark Graphite backgrounds and text with Red Graphite's red accent.
+ * Keep a space or `)` after the class name (see bearRedGraphite.css). */
+.bearRedGraphiteDark {
+    --accent: #DD4C4F;
+    --green: #AAC97F;
+    --text: #DFE0E0;
+    --foreground: #2E2F30;
+    --background: #1D1E1F;
+    --outside: #2C2D2F;
+    --post: #252627;
+    --panel-border: 1px solid #3A3B3D;
+    --highlighted: #454647;
+    --visited: #A2A3A4;
+    --spoiler: #DFE0E0;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    font-family: "Bear Sans UI", -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+}
+
+.bearRedGraphiteDark input, .bearRedGraphiteDark button, .bearRedGraphiteDark select, .bearRedGraphiteDark textarea {
+    font-family: inherit;
+}
+
+.bearRedGraphiteDark ::selection {
+    background: #454D56;
+}
+
+html:has(> .bearRedGraphiteDark) {
+    color-scheme: dark;
+}

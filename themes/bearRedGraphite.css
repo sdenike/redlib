@@ -1,0 +1,30 @@
+/* Bear Red Graphite (light), ported from Bear 2.10's palette as used in Shelby's Obsidian vault.
+ * Redlib makes `light-bearRedGraphite` / `dark-bearRedGraphite` variants from the
+ * `.bearRedGraphite ` and `.bearRedGraphite)` selectors, so keep a space or `)` after the name. */
+.bearRedGraphite {
+    --accent: #DD4C4F;
+    --green: #4A838B;
+    --text: #444444;
+    --foreground: #FFFFFF;
+    --background: #E4E5E6;
+    --outside: #F3F5F7;
+    --post: #FFFFFF;
+    --panel-border: 1px solid #D9D9D9;
+    --highlighted: #F3F5F7;
+    --visited: #888888;
+    --spoiler: #444444;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    font-family: "Bear Sans UI", -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+}
+
+.bearRedGraphite input, .bearRedGraphite button, .bearRedGraphite select, .bearRedGraphite textarea {
+    font-family: inherit;
+}
+
+.bearRedGraphite ::selection {
+    background: #D3E6FB;
+}
+
+html:has(> .bearRedGraphite) {
+    color-scheme: light;
+}

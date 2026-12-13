@@ -1,0 +1,99 @@
+# Builds ghcr.io/sdenike/redlib: the newest Nachtalb/redlib release plus the themes in themes/.
+# Runs daily; it only builds when Nachtalb has a new release or this branch changed.
+name: Bear image
+
+on:
+  schedule:
+    - cron: "23 8 * * *"
+  push:
+    branches: [bear]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Nachtalb/redlib tag or branch to build (empty = latest release)"
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: bear-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/redlib
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pick the upstream release
+        id: up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="${{ inputs.ref }}"
+          [ -n "$ref" ] || ref=$(gh release view -R Nachtalb/redlib --json tagName -q .tagName)
+          overlay="${GITHUB_SHA::7}"
+          tag="${ref}-bear-${overlay}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if docker manifest inspect "$IMAGE:$tag" >/dev/null 2>&1 && [ "${{ github.event_name }}" = schedule ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "$IMAGE:$tag already built"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"; echo "building $IMAGE:$tag"
+          fi
+
+      - name: Check out Nachtalb/redlib
+        if: steps.up.outputs.skip == 'false'
+        uses: actions/checkout@v7
+        with:
+          repository: Nachtalb/redlib
+          ref: ${{ steps.up.outputs.ref }}
+          path: src
+
+      - name: Check out the overlay
+        if: steps.up.outputs.skip == 'false'
+        uses: actions/checkout@v7
+        with:
+          path: overlay
+
+      - name: Add the themes
+        if: steps.up.outputs.skip == 'false'
+        run: |
+          cp -v overlay/themes/*.css src/static/themes/
+          echo "UPSTREAM_SHA=$(git -C src rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.up.outputs.skip == 'false'
+
+      - uses: docker/login-action@v4
+        if: steps.up.outputs.skip == 'false'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push
+        if: steps.up.outputs.skip == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: src
+          file: src/Dockerfile.distroless
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            GIT_HASH=${{ env.UPSTREAM_SHA }}
+            REDLIB_RELEASE=1
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.up.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.up.outputs.ref }}
+            org.opencontainers.image.revision=${{ env.UPSTREAM_SHA }}
+            org.opencontainers.image.description=Nachtalb/redlib ${{ steps.up.outputs.ref }} with Bear themes
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
