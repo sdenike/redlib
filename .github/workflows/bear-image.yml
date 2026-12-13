@@ -1,5 +1,6 @@
 # Builds ghcr.io/sdenike/redlib: the newest Nachtalb/redlib release plus the themes in themes/.
-# Runs daily; it only builds when Nachtalb has a new release or this branch changed.
+# Runs daily (GitHub schedule, plus a cron trigger on the server: /docker/redlib/update.sh).
+# It only builds when Nachtalb has a new release or this branch changed, unless force is set.
 name: Bear image
 
 on:
@@ -12,6 +13,10 @@ on:
       ref:
         description: "Nachtalb/redlib tag or branch to build (empty = latest release)"
         required: false
+      force:
+        description: "Rebuild even if this release + overlay image already exists"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,7 +45,7 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if docker manifest inspect "$IMAGE:$tag" >/dev/null 2>&1 && [ "${{ github.event_name }}" = schedule ]; then
+          if docker manifest inspect "$IMAGE:$tag" >/dev/null 2>&1 && [ "${{ github.event_name }}" != push ] && [ "${{ inputs.force }}" != true ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"; echo "$IMAGE:$tag already built"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"; echo "building $IMAGE:$tag"
