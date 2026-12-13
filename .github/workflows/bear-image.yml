@@ -73,10 +73,9 @@ jobs:
           cp -v overlay/themes/*.css src/static/themes/
           up=$(git -C src rev-parse HEAD)
           echo "UPSTREAM_SHA=$up" >> "$GITHUB_ENV"
-          # GIT_HASH keys the browser cache of /style.css (?v=<first 7>), cached 14 days.
-          # Mix in the overlay commit so theme changes reach browsers. Release builds link
-          # to the release tag, not this hash, so nothing else depends on it.
-          echo "BUILD_HASH=$(printf '%s%s' "$up" "$GITHUB_SHA" | sha1sum | cut -c1-40)" >> "$GITHUB_ENV"
+          # GIT_HASH must stay the real upstream commit: the fork's error pages compare it with
+          # Nachtalb/redlib main ("commits behind"). It also keys the /style.css browser cache,
+          # so after a theme-only change browsers need a hard refresh.
 
       - uses: docker/setup-buildx-action@v4
         if: steps.up.outputs.skip == 'false'
@@ -97,7 +96,7 @@ jobs:
           platforms: linux/amd64
           push: true
           build-args: |
-            GIT_HASH=${{ env.BUILD_HASH }}
+            GIT_HASH=${{ env.UPSTREAM_SHA }}
             REDLIB_RELEASE=1
           tags: |
             ${{ env.IMAGE }}:latest
