@@ -53,12 +53,14 @@ jobs:
           repository: Nachtalb/redlib
           ref: ${{ steps.up.outputs.ref }}
           path: src
+          persist-credentials: false
 
       - name: Check out the overlay
         if: steps.up.outputs.skip == 'false'
         uses: actions/checkout@v7
         with:
           path: overlay
+          persist-credentials: false
 
       - name: Add the themes
         if: steps.up.outputs.skip == 'false'
