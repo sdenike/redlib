@@ -1,4 +1,6 @@
-# Builds ghcr.io/sdenike/redlib: the newest Nachtalb/redlib release plus the themes in themes/.
+# Builds ghcr.io/sdenike/redlib: the newest Nachtalb/redlib release plus the themes in themes/
+# and the patches in patches/. A patch that no longer applies fails the build, so the
+# image already published stays as it is.
 # Runs daily (GitHub schedule, plus a cron trigger on the server: /docker/redlib/update.sh).
 # It only builds when Nachtalb has a new release or this branch changed, unless force is set.
 name: Bear image
@@ -67,6 +69,15 @@ jobs:
           path: overlay
           persist-credentials: false
 
+      - name: Apply the patches
+        if: steps.up.outputs.skip == 'false'
+        run: |
+          shopt -s nullglob
+          for p in overlay/patches/*.patch; do
+            echo "applying $p"
+            git -C src apply --verbose "$GITHUB_WORKSPACE/$p"
+          done
+
       - name: Add the themes
         if: steps.up.outputs.skip == 'false'
         run: |
@@ -105,6 +116,6 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.up.outputs.ref }}
             org.opencontainers.image.revision=${{ env.UPSTREAM_SHA }}
-            org.opencontainers.image.description=Nachtalb/redlib ${{ steps.up.outputs.ref }} with Bear themes
+            org.opencontainers.image.description=Nachtalb/redlib ${{ steps.up.outputs.ref }} with Bear themes and overlay patches
           cache-from: type=gha
           cache-to: type=gha,mode=max

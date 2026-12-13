@@ -1,0 +1,101 @@
+diff --git a/src/user.rs b/src/user.rs
+index a1a38e6..3f97b4a 100644
+--- a/src/user.rs
++++ b/src/user.rs
+@@ -3,7 +3,7 @@ use crate::body::Body;
+ use crate::errors::Problem;
+ use crate::utils::{
+ 	build_rss_items_with_notice, enable_rss, error, filter_posts, format_url, get_filters, nsfw_landing, nsfw_missing, nsfw_query, param, problem_error, rss_page_link,
+-	rss_response, setting, should_be_nsfw_gated, template, Post, Preferences, User, RSS_USER_LISTINGS,
++	rss_response, setting, should_be_nsfw_gated, template, user_listing_allowed, Post, Preferences, User,
+ };
+ use crate::{backends::json, server::RequestExt};
+ use askama::Template;
+@@ -40,7 +40,7 @@ pub async fn profile(req: Request<Body>) -> Result<Response<Body>, String> {
+ 	let listing = req.param("listing").unwrap_or_else(|| "overview".to_string());
+ 	// The listing becomes part of the path requested from Reddit, which serves a
+ 	// session its own account's private listings (saved, upvoted, hidden) too.
+-	if !RSS_USER_LISTINGS.contains(&listing.as_str()) {
++	if !user_listing_allowed(&req.param("name").unwrap_or_default(), &listing) {
+ 		return error(req, "Nothing here").await;
+ 	}
+ 
+@@ -163,7 +163,7 @@ pub async fn rss(req: Request<Body>) -> Result<Response<Body>, String> {
+ 
+ 	let user_str = req.param("name").unwrap_or_default();
+ 	let listing = req.param("listing").unwrap_or_else(|| "overview".to_string());
+-	if !RSS_USER_LISTINGS.contains(&listing.as_str()) {
++	if !user_listing_allowed(&user_str, &listing) {
+ 		return error(req, "Unknown feed listing").await;
+ 	}
+ 
+@@ -180,6 +180,8 @@ pub async fn rss(req: Request<Body>) -> Result<Response<Body>, String> {
+ 	let title = match listing.as_str() {
+ 		"submitted" => format!("Posts by u/{user_str}"),
+ 		"comments" => format!("Comments by u/{user_str}"),
++		"saved" => format!("Saved by u/{user_str}"),
++		"upvoted" => format!("Upvoted by u/{user_str}"),
+ 		_ => format!("u/{user_str}"),
+ 	};
+ 	let channel = ChannelBuilder::default()
+diff --git a/src/utils.rs b/src/utils.rs
+index 0e4cda8..3bf2ab1 100644
+--- a/src/utils.rs
++++ b/src/utils.rs
+@@ -2058,6 +2058,19 @@ pub const RSS_LISTING_SORTS: [&str; 6] = ["hot", "new", "top", "rising", "contro
+ /// Listings that can follow a user in a feed URL, e.g. `/user/spez/comments.rss`.
+ pub const RSS_USER_LISTINGS: [&str; 3] = ["overview", "submitted", "comments"];
+ 
++/// Private listings served only for the account named in `REDLIB_PRIVATE_LISTINGS_USER`
++/// (sdenike/redlib overlay patch). Reddit gives a session its own saved and upvoted
++/// posts, so this only works when that name is the account of the session cookie.
++pub const PRIVATE_USER_LISTINGS: [&str; 2] = ["saved", "upvoted"];
++
++/// Whether `/user/<name>/<listing>` may be served: the public listings for anyone,
++/// the private ones only for the account named in `REDLIB_PRIVATE_LISTINGS_USER`.
++pub fn user_listing_allowed(name: &str, listing: &str) -> bool {
++	RSS_USER_LISTINGS.contains(&listing)
++		|| (PRIVATE_USER_LISTINGS.contains(&listing)
++			&& std::env::var("REDLIB_PRIVATE_LISTINGS_USER").is_ok_and(|user| !user.trim().is_empty() && user.trim().eq_ignore_ascii_case(name)))
++}
++
+ /// Path of the HTML page a feed mirrors: `/r/rust/top.rss` and `/r/rust/top/.rss` both become `/r/rust/top`.
+ pub fn rss_page_path(req: &Request<Body>) -> String {
+ 	let path = req.uri().path();
+@@ -2142,7 +2155,7 @@ fn page_feed_url(url: &str, front_page: &str, subscriptions: &[String], post_sor
+ 		["r", sub, "comments", id, ..] => format!("/r/{sub}/comments/{id}.rss{}", keep_query(&["sort"])),
+ 		["comments", id, ..] => format!("/comments/{id}.rss{}", keep_query(&["sort"])),
+ 		["user" | "u", name] => format!("/user/{name}.rss{}", listing_query()),
+-		["user" | "u", name, listing] if RSS_USER_LISTINGS.contains(listing) => format!("/user/{name}/{listing}.rss{}", listing_query()),
++		["user" | "u", name, listing] if user_listing_allowed(name, listing) => format!("/user/{name}/{listing}.rss{}", listing_query()),
+ 		_ => return None,
+ 	};
+ 
+@@ -2317,6 +2330,27 @@ fn get_mime_type(url: &str) -> &'static str {
+ 
+ #[cfg(test)]
+ mod tests {
++	// sdenike/redlib overlay patch
++	#[test]
++	fn test_private_listings_need_the_named_account() {
++		assert!(super::user_listing_allowed("spez", "comments"));
++		assert!(!super::user_listing_allowed("spez", "hidden"));
++		if std::env::var("REDLIB_PRIVATE_LISTINGS_USER").is_err() {
++			assert!(!super::user_listing_allowed("spez", "saved"));
++		}
++	}
++
++	mod private_listings {
++		use sealed_test::prelude::*;
++		#[sealed_test(env = [("REDLIB_PRIVATE_LISTINGS_USER", "SDenike")])]
++		fn test_private_listings_for_the_named_account() {
++			assert!(crate::utils::user_listing_allowed("sdenike", "saved"));
++			assert!(crate::utils::user_listing_allowed("sdenike", "upvoted"));
++			assert!(!crate::utils::user_listing_allowed("sdenike", "hidden"));
++			assert!(!crate::utils::user_listing_allowed("spez", "saved"));
++		}
++	}
++
+ 	#[test]
+ 	fn test_redirect_stays_on_this_instance() {
+ 		let location = |path: &str| super::redirect(path).headers()["Location"].to_str().unwrap().to_string();
